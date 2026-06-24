@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Chemostat Reactor Lab — Interactive CSTR</title>
+<style>
+  :root{
+    --ink:#0f4250; --ink2:#0e7c86;
+    --xcol:#2e8b57;       /* biomass */
+    --scol:#e08a2e;       /* substrate / feed */
+    --pcol:#7b4fb0;       /* productivity */
+    --crit:#d1495b; --opt:#2a9d34; --amber:#c99428;
+    --bg1:#eef4f6; --bg2:#e3edf0; --panel:#ffffff; --line:#d6e0e4;
+    --text:#162a30; --muted:#5d6f76;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:radial-gradient(1200px 600px at 70% -10%,#f4fafb,var(--bg1)) fixed;}
+  .wrap{max-width:1200px;margin:0 auto;padding:10px 12px 44px;}
+  header.app{background:linear-gradient(115deg,#0b3a4a,#0e7c86 70%,#16998f);color:#fff;border-radius:16px;
+    padding:14px 20px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;box-shadow:0 8px 24px rgba(12,60,75,.22);}
+  header.app h1{font-size:20px;margin:0;font-weight:750;letter-spacing:.2px;}
+  header.app .sub{font-size:12.5px;opacity:.93;margin-top:2px;max-width:640px;}
+  .modebar{margin-left:auto;display:flex;gap:6px;background:rgba(255,255,255,.16);padding:4px;border-radius:11px;}
+  .modebar button{border:0;background:transparent;color:#fff;font-weight:650;font-size:13px;padding:8px 15px;border-radius:8px;cursor:pointer;}
+  .modebar button.active{background:#fff;color:var(--ink);}
+
+  .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0;}
+  .toolbar button{border:1px solid var(--line);background:#fff;color:var(--text);font-weight:650;font-size:14px;padding:9px 14px;border-radius:10px;cursor:pointer;min-height:42px;box-shadow:0 1px 2px rgba(0,0,0,.04);}
+  .toolbar button:active{transform:translateY(1px);}
+  .toolbar .primary{background:var(--ink2);color:#fff;border-color:var(--ink2);}
+  .toolbar .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff;}
+  .toolbar .seg button{border:0;border-left:1px solid var(--line);border-radius:0;min-width:46px;box-shadow:none;}
+  .toolbar .seg button:first-child{border-left:0;}
+  .toolbar .seg button.active{background:var(--ink2);color:#fff;}
+  .toolbar .spacer{flex:1;}
+  .status-pill{font-weight:750;font-size:13px;padding:9px 15px;border-radius:22px;background:#e8eef0;color:var(--ink);border:1px solid var(--line);}
+  .status-pill.wash{background:#fde7ea;color:var(--crit);border-color:#f4c4cc;}
+  .status-pill.steady{background:#e6f5e9;color:#1f7a2b;border-color:#bfe6c7;}
+
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px;box-shadow:0 4px 14px rgba(20,60,75,.06);}
+  .panel h2{font-size:13px;margin:0 0 10px;color:var(--ink);text-transform:uppercase;letter-spacing:.7px;}
+  .panel h2 .nrm{color:var(--muted);font-weight:500;text-transform:none;letter-spacing:0;}
+
+  /* reactor */
+  .reactorPanel{margin-bottom:14px;}
+  .reactorTop{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin-bottom:6px;}
+  .bigD{display:flex;align-items:baseline;gap:8px;}
+  .bigD .lab{font-size:13px;color:var(--muted);font-weight:650;}
+  .bigD .num{font-size:30px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1;}
+  .bigD .u{font-size:14px;color:var(--muted);font-weight:650;}
+  .minis{display:flex;gap:16px;flex-wrap:wrap;}
+  .mini{font-size:13px;color:var(--muted);font-weight:600;}
+  .mini b{color:var(--ink);font-variant-numeric:tabular-nums;font-weight:750;}
+  .hint{font-size:12.5px;color:var(--ink2);font-weight:650;background:#e7f4f5;border:1px dashed #9fd0d4;border-radius:8px;padding:6px 10px;}
+  .reactorWrap{width:100%;}
+  svg#reactor{width:100%;height:auto;display:block;max-height:430px;touch-action:none;user-select:none;}
+
+  .layout{display:grid;grid-template-columns:1fr;gap:14px;}
+  @media(min-width:900px){.layout{grid-template-columns:320px 1fr;}}
+
+  .ctl{margin-bottom:13px;}
+  .ctl .row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:3px;}
+  .ctl label{font-size:14px;font-weight:650;}
+  .ctl .val{font-variant-numeric:tabular-nums;font-weight:750;color:var(--ink);font-size:14px;}
+  .ctl .unit{color:var(--muted);font-weight:500;font-size:12px;}
+  input[type=range]{width:100%;height:34px;-webkit-appearance:none;background:transparent;margin:0;}
+  input[type=range]:focus{outline:none;}
+  input[type=range]::-webkit-slider-runnable-track{height:7px;border-radius:5px;background:linear-gradient(90deg,var(--ink2),#bcd6dc);}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:#fff;border:3px solid var(--ink2);margin-top:-10px;box-shadow:0 1px 4px rgba(0,0,0,.25);cursor:pointer;}
+  input[type=range]::-moz-range-track{height:7px;border-radius:5px;background:#bcd6dc;}
+  input[type=range]::-moz-range-thumb{width:24px;height:24px;border:3px solid var(--ink2);background:#fff;border-radius:50%;}
+  details.adv{margin-top:4px;border-top:1px dashed var(--line);padding-top:8px;}
+  details.adv summary{cursor:pointer;font-size:13px;font-weight:750;color:var(--muted);margin-bottom:8px;}
+  .presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;}
+  .presets button{font-size:12.5px;padding:7px 10px;border:1px solid var(--line);background:#f5f8f9;border-radius:9px;cursor:pointer;}
+  .presets button:active{background:#e7eef0;}
+
+  canvas{width:100%;display:block;border-radius:10px;touch-action:pan-y;}
+  .plotcard{margin-bottom:14px;}
+  .legend{display:flex;flex-wrap:wrap;gap:13px;font-size:12.5px;margin-top:6px;color:var(--muted);}
+  .legend span{display:inline-flex;align-items:center;gap:6px;}
+  .swatch{width:16px;height:4px;border-radius:2px;display:inline-block;}
+  .swatch.dash{height:0;border-top:3px dashed;}
+
+  .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;}
+  @media(min-width:520px){.stats{grid-template-columns:repeat(4,1fr);}}
+  .stat{background:#f5f8f9;border:1px solid var(--line);border-radius:11px;padding:8px 10px;}
+  .stat .k{font-size:11px;color:var(--muted);font-weight:650;}
+  .stat .v{font-size:17px;font-weight:750;font-variant-numeric:tabular-nums;color:var(--ink);}
+  .stat .v small{font-size:11px;color:var(--muted);font-weight:600;}
+  .stat.hidden-ans .v{filter:blur(7px);}
+
+  .challenge{display:none;}
+  .challenge.on{display:block;}
+  .challenge .goal{font-size:14px;line-height:1.5;}
+  .scorewrap{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:10px;}
+  .scoreBig{font-size:34px;font-weight:800;color:var(--opt);font-variant-numeric:tabular-nums;line-height:1;}
+  .stars{font-size:24px;letter-spacing:3px;color:var(--amber);}
+  .feedback{font-weight:750;font-size:14px;}
+
+  .eqbox{font-size:13.5px;line-height:1.7;}
+  .eqbox code{background:#f1f5f6;padding:1px 6px;border-radius:5px;}
+  details.model summary{cursor:pointer;font-weight:750;color:var(--ink);}
+  .tips{font-size:13px;color:var(--muted);line-height:1.6;}
+  .footnote{font-size:11.5px;color:var(--muted);margin-top:10px;text-align:center;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="app">
+    <div>
+      <h1>Chemostat Reactor Lab &mdash; Interactive CSTR</h1>
+      <div class="sub">Grab the <b>valve on the feed line</b> and slide it to change the flow. Watch the broth grow cloudy with cells, or wash clear when you push the flow too hard.</div>
+    </div>
+    <div class="modebar">
+      <button id="mSandbox" class="active">Sandbox</button>
+      <button id="mChallenge">Challenge</button>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <button id="playBtn" class="primary">&#10073;&#10073; Pause</button>
+    <button id="resetBtn">&#8635; Reset</button>
+    <div class="seg" id="speedSeg">
+      <button data-sp="1">1&times;</button>
+      <button data-sp="2">2&times;</button>
+      <button data-sp="4" class="active">4&times;</button>
+      <button data-sp="10">10&times;</button>
+    </div>
+    <div class="spacer"></div>
+    <div class="status-pill" id="statusPill">&mdash;</div>
+  </div>
+
+  <!-- REACTOR -->
+  <div class="panel reactorPanel">
+    <div class="reactorTop">
+      <div class="bigD"><span class="lab">Dilution rate</span><span class="num" id="dBig">0.30</span><span class="u">h⁻¹</span></div>
+      <div class="minis">
+        <span class="mini">Flow F = <b id="fVal">0.60</b> L/h</span>
+        <span class="mini">Volume V = <b id="vVal">2.0</b> L</span>
+        <span class="mini">&tau; = 1/D = <b id="tauVal">3.3</b> h</span>
+      </div>
+      <div class="hint" style="margin-left:auto">&#9776; Drag the feed valve &harr; to change flow</div>
+    </div>
+
+    <div class="reactorWrap">
+      <svg id="reactor" viewBox="0 0 520 360" xmlns="http://www.w3.org/2000/svg" aria-label="CSTR schematic">
+        <defs>
+          <linearGradient id="glass" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#ffffff" stop-opacity=".9"/>
+            <stop offset=".12" stop-color="#eef6f8" stop-opacity=".55"/>
+            <stop offset=".5" stop-color="#dcebef" stop-opacity="0"/>
+            <stop offset=".88" stop-color="#cfe2e6" stop-opacity=".35"/>
+            <stop offset="1" stop-color="#b9d2d8" stop-opacity=".6"/>
+          </linearGradient>
+          <linearGradient id="liquid" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#dff1ec"/>
+            <stop offset="1" stop-color="#cfe9e0"/>
+          </linearGradient>
+          <linearGradient id="metal" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#9aa7ad"/><stop offset=".5" stop-color="#e7edf0"/><stop offset="1" stop-color="#8b989e"/>
+          </linearGradient>
+          <linearGradient id="feedG" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#f0b15a"/><stop offset="1" stop-color="#e0801f"/>
+          </linearGradient>
+          <radialGradient id="bub" cx=".35" cy=".3" r=".8">
+            <stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset="1" stop-color="#bfe0dd" stop-opacity=".5"/>
+          </radialGradient>
+          <clipPath id="liqClip"><path d="M172,112 H358 V289 a14,14 0 0 1 -14,14 H186 a14,14 0 0 1 -14,-14 Z"/></clipPath>
+          <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+            <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0d3340" flood-opacity="0.18"/>
+          </filter>
+        </defs>
+
+        <!-- feed pipe -->
+        <rect x="36" y="89" width="138" height="13" rx="5" fill="#cdd9dd" stroke="#aebcc1"/>
+        <rect x="36" y="89" width="138" height="5" rx="2.5" fill="#e9f0f2" opacity=".7"/>
+        <!-- animated feed arrow (width reflects F) -->
+        <line id="feedArrow" x1="44" y1="95.5" x2="150" y2="95.5" stroke="url(#feedG)" stroke-width="6" stroke-linecap="round"/>
+        <polygon id="feedHead" points="150,89 164,95.5 150,102" fill="#e0801f"/>
+        <g id="feedDrops"></g>
+        <text x="40" y="70" font-size="12" font-weight="700" fill="#b5701a">Feed&nbsp; F, S&#8320;</text>
+        <text x="40" y="122" font-size="10.5" fill="#8a9aa0">sterile (X=0)</text>
+        <!-- valve knob -->
+        <g id="valve" style="cursor:ew-resize">
+          <circle id="valveHit" cx="92" cy="95.5" r="22" fill="none" pointer-events="all"/>
+          <circle cx="92" cy="95.5" r="13" fill="#fff" stroke="#0e7c86" stroke-width="3"/>
+          <circle cx="92" cy="95.5" r="4.5" fill="#0e7c86"/>
+          <line x1="92" y1="84" x2="92" y2="78" stroke="#0e7c86" stroke-width="3" stroke-linecap="round"/>
+        </g>
+
+        <!-- motor + shaft -->
+        <rect x="246" y="26" width="40" height="22" rx="4" fill="url(#metal)" stroke="#7e8b91"/>
+        <g id="motorTick"><line x1="266" y1="37" x2="266" y2="30" stroke="#46535a" stroke-width="2.4" stroke-linecap="round"/></g>
+        <rect x="263" y="48" width="6" height="206" fill="url(#metal)"/>
+
+        <!-- vessel back + liquid -->
+        <path d="M170,84 a16,16 0 0 1 16,-14 H346 a16,16 0 0 1 16,14 V288 a16,16 0 0 1 -16,16 H186 a16,16 0 0 1 -16,-16 Z"
+              fill="#f3f9fa" stroke="#9fb4bb" stroke-width="2.5" filter="url(#soft)"/>
+        <path d="M172,112 H358 V289 a14,14 0 0 1 -14,14 H186 a14,14 0 0 1 -14,-14 Z" fill="url(#liquid)"/>
+        <rect id="turbid" x="172" y="112" width="186" height="191" fill="#2e8b57" opacity="0.12" clip-path="url(#liqClip)"/>
+        <!-- swirl streamlines -->
+        <g clip-path="url(#liqClip)" opacity=".25" stroke="#2c7a6e" fill="none" stroke-width="2" stroke-dasharray="6 10">
+          <ellipse id="sw1" cx="265" cy="210" rx="70" ry="22"/>
+          <ellipse id="sw2" cx="265" cy="245" rx="52" ry="15"/>
+        </g>
+        <g id="bubbles" clip-path="url(#liqClip)"></g>
+        <g id="cells" clip-path="url(#liqClip)"></g>
+
+        <!-- liquid surface line -->
+        <line x1="172" y1="112" x2="358" y2="112" stroke="#bfe0d8" stroke-width="2"/>
+        <!-- impeller (Rushton turbine) -->
+        <g id="impeller">
+          <ellipse cx="266" cy="250" rx="20" ry="6" fill="url(#metal)" stroke="#7e8b91"/>
+          <rect x="248" y="246" width="9" height="8" fill="#aab6bb" stroke="#7e8b91"/>
+          <rect x="275" y="246" width="9" height="8" fill="#aab6bb" stroke="#7e8b91"/>
+        </g>
+        <!-- sparger -->
+        <ellipse cx="266" cy="298" rx="26" ry="4" fill="none" stroke="#9fb4bb" stroke-width="2" stroke-dasharray="2 4"/>
+
+        <!-- glass overlay (gloss) -->
+        <path d="M170,84 a16,16 0 0 1 16,-14 H346 a16,16 0 0 1 16,14 V288 a16,16 0 0 1 -16,16 H186 a16,16 0 0 1 -16,-16 Z"
+              fill="url(#glass)" stroke="none" pointer-events="none"/>
+
+        <!-- level gauges (just outside the left wall) -->
+        <g font-size="10.5" font-weight="800">
+          <text x="134" y="146" fill="#226b45" text-anchor="middle">X</text>
+          <rect x="126" y="150" width="16" height="150" rx="5" fill="#eef3f4" stroke="#cdd9dd"/>
+          <rect id="gaugeX" x="126" y="224" width="16" height="76" rx="5" fill="#2e8b57"/>
+          <text x="160" y="146" fill="#b5701a" text-anchor="middle">S</text>
+          <rect x="152" y="150" width="16" height="150" rx="5" fill="#eef3f4" stroke="#cdd9dd"/>
+          <rect id="gaugeS" x="152" y="150" width="16" height="150" rx="5" fill="#e08a2e"/>
+        </g>
+
+        <!-- vessel labels -->
+        <text x="206" y="100" font-size="13" font-weight="800" fill="#0f4250">V</text>
+        <text x="300" y="100" font-size="11" fill="#5d6f76">well-mixed</text>
+        <text id="txtXline" x="212" y="156" font-size="13" font-weight="800" fill="#226b45">X = 0.10 g/L</text>
+        <text id="txtSline" x="212" y="176" font-size="13" font-weight="800" fill="#b5701a">S = 10.0 g/L</text>
+
+        <!-- effluent pipe -->
+        <rect x="358" y="272" width="120" height="13" rx="5" fill="#cdd9dd" stroke="#aebcc1"/>
+        <rect x="358" y="272" width="120" height="5" rx="2.5" fill="#e9f0f2" opacity=".7"/>
+        <g id="outDrops"></g>
+        <line x1="366" y1="278.5" x2="468" y2="278.5" stroke="#7aa98e" stroke-width="5" stroke-linecap="round" opacity=".5"/>
+        <polygon points="468,272 482,278.5 468,285" fill="#5e9277"/>
+        <text x="372" y="262" font-size="12" font-weight="700" fill="#3d7d5b">Effluent&nbsp; F, X, S</text>
+      </svg>
+    </div>
+  </div>
+
+  <div class="layout">
+    <!-- CONTROLS -->
+    <div class="panel" id="controls">
+      <h2>Reactor &amp; organism</h2>
+      <div id="sliders"></div>
+      <details class="adv"><summary>Advanced (cell death &amp; maintenance)</summary><div id="slidersAdv"></div></details>
+      <div style="margin-top:6px" id="presetWrap">
+        <h2 style="margin-bottom:6px">Presets</h2>
+        <div class="presets" id="presets"></div>
+      </div>
+    </div>
+
+    <!-- PLOTS -->
+    <div>
+      <div class="panel plotcard">
+        <h2>Reactor dynamics <span class="nrm">— concentrations vs. time</span></h2>
+        <canvas id="tsCanvas"></canvas>
+        <div class="legend">
+          <span><i class="swatch" style="background:var(--xcol)"></i> Biomass X(t)</span>
+          <span><i class="swatch" style="background:var(--scol)"></i> Substrate S(t)</span>
+          <span><i class="swatch dash" style="border-color:var(--xcol)"></i> steady-state X*</span>
+          <span><i class="swatch dash" style="border-color:var(--scol)"></i> steady-state S*</span>
+        </div>
+      </div>
+      <div class="panel plotcard">
+        <h2>Operating diagram <span class="nrm">— steady state vs. dilution rate D</span></h2>
+        <canvas id="opCanvas"></canvas>
+        <div class="legend">
+          <span><i class="swatch" style="background:var(--xcol)"></i> X*</span>
+          <span><i class="swatch" style="background:var(--scol)"></i> S*</span>
+          <span><i class="swatch" style="background:var(--pcol)"></i> P = D&middot;X*</span>
+          <span><i class="swatch dash" style="border-color:var(--opt)"></i> D<sub>opt</sub></span>
+          <span><i class="swatch dash" style="border-color:var(--crit)"></i> D<sub>crit</sub></span>
+        </div>
+      </div>
+      <div class="panel plotcard">
+        <h2>Live readout</h2>
+        <div class="stats" id="stats"></div>
+      </div>
+
+      <div class="panel plotcard challenge" id="challengePanel">
+        <h2>Challenge: find the sweet spot</h2>
+        <div class="goal" id="challengeGoal"></div>
+        <div class="scorewrap">
+          <div><div class="scoreBig" id="scoreVal">&mdash;</div><div style="font-size:11px;color:var(--muted);font-weight:650">% of max productivity</div></div>
+          <div class="stars" id="stars"></div>
+          <div class="feedback" id="feedback"></div>
+          <div class="spacer"></div>
+          <button id="newChallenge" class="primary" style="border:0;color:#fff;padding:10px 14px;border-radius:10px;font-weight:750;cursor:pointer">New challenge</button>
+          <button id="revealBtn" style="padding:10px 14px;border:1px solid var(--line);background:#fff;border-radius:10px;font-weight:750;cursor:pointer">Reveal optimum</button>
+        </div>
+      </div>
+
+      <div class="panel plotcard">
+        <details class="model">
+          <summary>The model (what's actually being solved)</summary>
+          <div class="eqbox" style="margin-top:10px">
+            Monod growth: <code>&mu; = &mu;<sub>max</sub> S/(K<sub>s</sub>+S)</code> &nbsp;·&nbsp; <code>D = F/V</code><br>
+            Biomass: <code>dX/dt = (&mu; &minus; D &minus; k<sub>d</sub>)X</code> &nbsp;·&nbsp;
+            Substrate: <code>dS/dt = D(S<sub>0</sub>&minus;S) &minus; &mu;X/Y &minus; mX</code><br>
+            Steady state (X&ne;0): <code>&mu; = D + k<sub>d</sub></code>,
+            <code>S* = K<sub>s</sub>(D+k<sub>d</sub>)/(&mu;<sub>max</sub>&minus;(D+k<sub>d</sub>))</code>,
+            <code>X* = D(S<sub>0</sub>&minus;S*)/((D+k<sub>d</sub>)/Y + m)</code>,
+            <code>P* = D&middot;X*</code>. Washout when <code>D+k<sub>d</sub> &ge; &mu;<sub>max</sub>S<sub>0</sub>/(K<sub>s</sub>+S<sub>0</sub>)</code>.
+          </div>
+        </details>
+      </div>
+      <div class="footnote">4th-order Runge&ndash;Kutta &middot; constant-volume, perfectly-mixed, sterile feed &middot; units h, g/L, L, h&#8315;&sup1;.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const SVGNS="http://www.w3.org/2000/svg";
+function cssVar(n){var v=getComputedStyle(document.documentElement);return (v.getPropertyValue(n)||"").trim();}
+function clamp(v,a,b){return v<a?a:(v>b?b:v);}
+function svgEl(name,attrs){const e=document.createElementNS(SVGNS,name);for(const k in attrs)e.setAttribute(k,attrs[k]);return e;}
+
+/* ===================== PHYSICS CORE (verified) ===================== */
+function muGrowth(S,p){return p.muMax*S/(p.Ks+S);}
+function derivs(X,S,p){const mu=muGrowth(S,p);const dX=(mu-p.D-p.kd)*X;const dS=p.D*(p.S0-S)-(mu*X)/p.Y-p.ms*X;return [dX,dS];}
+function rk4Step(X,S,p,dt){
+  const a=derivs(X,S,p);
+  const b=derivs(X+0.5*dt*a[0],S+0.5*dt*a[1],p);
+  const c=derivs(X+0.5*dt*b[0],S+0.5*dt*b[1],p);
+  const d=derivs(X+dt*c[0],S+dt*c[1],p);
+  let nX=X+(dt/6)*(a[0]+2*b[0]+2*c[0]+d[0]);
+  let nS=S+(dt/6)*(a[1]+2*b[1]+2*c[1]+d[1]);
+  if(nX<0)nX=0; if(nS<0)nS=0; if(nS>p.S0&&p.D>0)nS=Math.min(nS,p.S0);
+  return [nX,nS];
+}
+function steadyState(p){
+  const muReq=p.D+p.kd;
+  if(muReq<=0) return {washout:false,S:p.S0,X:0,P:0,trivial:true};
+  if(muReq>=p.muMax) return {washout:true,S:p.S0,X:0,P:0};
+  let S=p.Ks*muReq/(p.muMax-muReq);
+  if(S>=p.S0) return {washout:true,S:p.S0,X:0,P:0};
+  const X=p.D*(p.S0-S)/(muReq/p.Y+p.ms);
+  return {washout:false,S:S,X:Math.max(0,X),P:p.D*Math.max(0,X)};
+}
+function dCrit(p){return Math.max(0,p.muMax*p.S0/(p.Ks+p.S0)-p.kd);}
+function dOpt(p){const Dc=dCrit(p);if(Dc<=0)return {D:0,P:0};let bD=0,bP=-1;const N=2000;
+  for(let i=1;i<N;i++){const D=Dc*i/N;const ss=steadyState(Object.assign({},p,{D}));if(ss.P>bP){bP=ss.P;bD=D;}}return {D:bD,P:bP};}
+
+/* ===================== STATE ===================== */
+const F_MAX=3.0;
+const p={muMax:0.5,Ks:0.2,S0:10,Y:0.5,kd:0,ms:0,X0:0.10,F:0.60,V:2.0,D:0.30};
+function syncD(){p.D=p.F/p.V;}
+let X=p.X0,S=p.S0,t=0,running=true,speed=4,mode="sandbox";
+let hist=[];const T_WIN=50,DT=0.004,BASE_STEPS=5;
+let challenge=null;
+
+/* ===================== SLIDERS ===================== */
+const sliderCfg=[
+  {key:"S0",   label:"Feed substrate  S<sub>0</sub>",        min:1,max:50,step:0.5,unit:"g/L",fix:1},
+  {key:"V",    label:"Reactor volume  V",                    min:1,max:5,step:0.1,unit:"L",fix:1,onchange:syncD},
+  {key:"muMax",label:"Max growth rate  &mu;<sub>max</sub>",  min:0.1,max:1.5,step:0.01,unit:"h⁻¹",fix:2},
+  {key:"Ks",   label:"Half-sat. constant  K<sub>s</sub>",    min:0.01,max:5,step:0.01,unit:"g/L",fix:2},
+  {key:"Y",    label:"Yield  Y<sub>X/S</sub>",               min:0.1,max:0.8,step:0.01,unit:"g/g",fix:2},
+  {key:"X0",   label:"Initial biomass  X<sub>0</sub> (reset)",min:0.01,max:3,step:0.01,unit:"g/L",fix:2}
+];
+const sliderCfgAdv=[
+  {key:"kd",label:"Death rate  k<sub>d</sub>",min:0,max:0.3,step:0.005,unit:"h⁻¹",fix:3},
+  {key:"ms",label:"Maintenance  m",          min:0,max:0.3,step:0.005,unit:"g/g·h",fix:3}
+];
+const els={};
+function buildSliders(list,mount){
+  list.forEach(cfg=>{
+    const w=document.createElement("div");w.className="ctl";
+    const row=document.createElement("div");row.className="row";
+    const lab=document.createElement("label");lab.innerHTML=cfg.label;
+    const val=document.createElement("span");val.className="val";
+    row.appendChild(lab);row.appendChild(val);
+    const inp=document.createElement("input");inp.type="range";inp.min=cfg.min;inp.max=cfg.max;inp.step=cfg.step;inp.value=p[cfg.key];
+    inp.setAttribute("aria-label",cfg.label);
+    const fmt=()=>{val.innerHTML=(+p[cfg.key]).toFixed(cfg.fix)+" <span class='unit'>"+cfg.unit+"</span>";};
+    inp.addEventListener("input",()=>{p[cfg.key]=parseFloat(inp.value);if(cfg.onchange)cfg.onchange();fmt();});
+    fmt();w.appendChild(row);w.appendChild(inp);mount.appendChild(w);
+    els[cfg.key]={input:inp,refmt:fmt};
+  });
+}
+buildSliders(sliderCfg,document.getElementById("sliders"));
+buildSliders(sliderCfgAdv,document.getElementById("slidersAdv"));
+function syncControls(){[...sliderCfg,...sliderCfgAdv].forEach(c=>{const e=els[c.key];if(e){e.input.value=p[c.key];e.refmt();}});}
+
+/* ===================== PRESETS ===================== */
+const presets=[
+  {name:"Healthy steady state",set:{S0:10,muMax:0.5,Ks:0.2,Y:0.5,kd:0,ms:0,V:2},F:0.6},
+  {name:"Approach washout",set:{S0:10,muMax:0.5,Ks:0.2,Y:0.5,kd:0,ms:0,V:2},F:0.92},
+  {name:"Wash out!",set:{S0:10,muMax:0.5,Ks:0.2,Y:0.5,kd:0,ms:0,V:2},F:1.4},
+  {name:"Max productivity",set:{S0:10,muMax:0.5,Ks:0.2,Y:0.5,kd:0,ms:0,V:2},F:"dopt"},
+  {name:"Poor affinity (high Kₛ)",set:{S0:10,muMax:0.5,Ks:3,Y:0.5,kd:0,ms:0,V:2},F:0.6},
+  {name:"Rich feed",set:{S0:30,muMax:0.5,Ks:0.2,Y:0.5,kd:0,ms:0,V:2},F:0.6},
+  {name:"With cell death",set:{S0:10,muMax:0.5,Ks:0.2,Y:0.5,kd:0.05,ms:0,V:2},F:0.6}
+];
+const presetMount=document.getElementById("presets");
+presets.forEach(pr=>{const b=document.createElement("button");b.textContent=pr.name;
+  b.addEventListener("click",()=>{Object.assign(p,pr.set);
+    if(pr.F==="dopt"){syncD();const o=dOpt(p);p.F=+(o.D*p.V).toFixed(3);}else p.F=pr.F;
+    syncD();syncControls();});
+  presetMount.appendChild(b);});
+
+/* ===================== TOOLBAR ===================== */
+const playBtn=document.getElementById("playBtn");
+playBtn.addEventListener("click",()=>{running=!running;playBtn.innerHTML=running?"&#10073;&#10073; Pause":"&#9654; Play";});
+document.getElementById("resetBtn").addEventListener("click",reset);
+function reset(){X=p.X0;S=p.S0;t=0;hist=[];}
+document.querySelectorAll("#speedSeg button").forEach(b=>{b.addEventListener("click",()=>{
+  document.querySelectorAll("#speedSeg button").forEach(x=>x.classList.remove("active"));b.classList.add("active");speed=parseInt(b.dataset.sp,10);});});
+
+/* ===================== MODE / CHALLENGE ===================== */
+const mSandbox=document.getElementById("mSandbox"),mChallenge=document.getElementById("mChallenge");
+const challengePanel=document.getElementById("challengePanel");
+mSandbox.addEventListener("click",()=>setMode("sandbox"));
+mChallenge.addEventListener("click",()=>setMode("challenge"));
+function setMode(m){mode=m;mSandbox.classList.toggle("active",m==="sandbox");mChallenge.classList.toggle("active",m==="challenge");
+  challengePanel.classList.toggle("on",m==="challenge");
+  document.getElementById("presetWrap").style.display=(m==="challenge")?"none":"";
+  if(m==="challenge"&&!challenge)newChallenge();if(m==="sandbox")challenge=null;}
+document.getElementById("newChallenge").addEventListener("click",newChallenge);
+document.getElementById("revealBtn").addEventListener("click",()=>{if(challenge)challenge.revealed=true;});
+function rnd(a,b){return a+Math.random()*(b-a);}
+function newChallenge(){
+  p.muMax=+rnd(0.3,1.0).toFixed(2);p.Ks=+rnd(0.05,2).toFixed(2);p.S0=+rnd(5,30).toFixed(0);p.Y=+rnd(0.3,0.6).toFixed(2);
+  p.kd=0;p.ms=0;p.V=2;syncD();
+  const o=dOpt(p);challenge={Pmax:o.P,Dopt:o.D,revealed:false};
+  p.F=+clamp(rnd(0.05,dCrit(p)*0.9)*p.V,0,F_MAX).toFixed(3);syncD();syncControls();reset();
+  document.getElementById("challengeGoal").innerHTML="A fresh culture with <b>unknown</b> &mu;<sub>max</sub>, K<sub>s</sub>, Y and feed S<sub>0</sub>. "+
+    "Slide the <b>feed valve</b> to set the flow that <b>maximizes steady-state productivity</b> P = D&middot;X &mdash; without washing the cells out.";
+}
+
+/* ===================== REACTOR ANIM ===================== */
+const svg=document.getElementById("reactor");
+const elFeedArrow=document.getElementById("feedArrow"),elFeedHead=document.getElementById("feedHead");
+const elValve=document.getElementById("valve");
+const elTurbid=document.getElementById("turbid"),elGX=document.getElementById("gaugeX"),elGS=document.getElementById("gaugeS");
+const elMotor=document.getElementById("motorTick"),elSw1=document.getElementById("sw1"),elSw2=document.getElementById("sw2");
+const elTxtX=document.getElementById("txtXline"),elTxtS=document.getElementById("txtSline");
+// particle pools
+const feedG=document.getElementById("feedDrops"),outG=document.getElementById("outDrops"),bubG=document.getElementById("bubbles"),cellG=document.getElementById("cells");
+const FEED_N=16,OUT_N=16,BUB_N=11,CELL_N=40;
+const feed=[],out=[],bub=[],cell=[];
+for(let i=0;i<FEED_N;i++){const c=svgEl("circle",{r:2.6,fill:"#eda23f"});feedG.appendChild(c);feed.push({el:c,x:44+ i*(120/FEED_N)});}
+for(let i=0;i<OUT_N;i++){const c=svgEl("circle",{r:2.6,fill:"#5e9277"});outG.appendChild(c);out.push({el:c,x:366+i*(116/OUT_N)});}
+for(let i=0;i<BUB_N;i++){const c=svgEl("circle",{r:(2+Math.random()*2.4).toFixed(1),fill:"url(#bub)"});bubG.appendChild(c);bub.push({el:c,x:266+rnd(-22,22),y:rnd(120,300),sp:rnd(.5,1.1),ph:rnd(0,6.28)});}
+for(let i=0;i<CELL_N;i++){const c=svgEl("circle",{r:(1.6+Math.random()*1.4).toFixed(1),fill:"#2c7a4e"});cellG.appendChild(c);
+  cell.push({el:c,bx:rnd(180,350),by:rnd(122,296),ph:rnd(0,6.28),sp:rnd(.6,1.5),amp:rnd(3,8)});}
+
+function xref(){return Math.max(2,p.Y*p.S0);}
+let ang=0;
+function updateReactor(dtReal){
+  const Fr=clamp(p.F/F_MAX,0,1);
+  // feed arrow width + head
+  const wdt=3+Fr*15; elFeedArrow.setAttribute("stroke-width",wdt.toFixed(1));
+  elFeedHead.setAttribute("opacity",(0.35+0.65*Math.min(1,p.F/0.2)).toFixed(2));
+  // valve position from F
+  const vx=52+Fr*112; elValve.setAttribute("transform","translate("+(vx-92)+",0)");
+  // turbidity + cell density
+  const xr=clamp(X/xref(),0,1);
+  elTurbid.setAttribute("opacity",(0.05+0.66*xr).toFixed(3));
+  // gauges (fill from bottom: track y126..276 h150)
+  const gh=150,gtop=150;
+  const hxv=clamp(xr,0,1)*gh; elGX.setAttribute("y",(gtop+gh-hxv).toFixed(1));elGX.setAttribute("height",hxv.toFixed(1));
+  const hsv=clamp(S/p.S0,0,1)*gh; elGS.setAttribute("y",(gtop+gh-hsv).toFixed(1));elGS.setAttribute("height",hsv.toFixed(1));
+  // motor tick + swirl (spin a touch faster with F for life)
+  ang=(ang+ (4+Fr*10))%360; elMotor.setAttribute("transform","rotate("+ang+" 266 37)");
+  const off=(performance.now()/1000)*(8+Fr*40); elSw1.setAttribute("stroke-dashoffset",(-off).toFixed(1));elSw2.setAttribute("stroke-dashoffset",(off).toFixed(1));
+  // feed droplets
+  const fv=0.5+Fr*4.2, fvis=Math.round(Fr*FEED_N)+(p.F>0.01?1:0);
+  feed.forEach((d,i)=>{d.x+=fv; if(d.x>168)d.x=44; const show=i<fvis;
+    d.el.setAttribute("opacity",show?"0.95":"0");d.el.setAttribute("cx",d.x.toFixed(1));
+    d.el.setAttribute("cy",(95.5+Math.sin((d.x+i*7)/9)*1.2).toFixed(1));});
+  // out droplets (carry cells: opacity ~ X)
+  const ov=0.5+Fr*4.2, ovis=Math.round(Fr*OUT_N)+(p.F>0.01?1:0), oOp=clamp(0.15+0.85*xr,0.1,1);
+  out.forEach((d,i)=>{d.x+=ov; if(d.x>500)d.x=362; const show=i<ovis;
+    d.el.setAttribute("opacity",show?oOp.toFixed(2):"0");d.el.setAttribute("cx",d.x.toFixed(1));
+    d.el.setAttribute("cy",(278.5+Math.sin((d.x+i*7)/9)*1.2).toFixed(1));
+    d.el.setAttribute("r",(2+xr*1.6).toFixed(1));});
+  // bubbles
+  bub.forEach(b=>{b.y-=b.sp*1.5; if(b.y<116){b.y=rnd(292,302);b.x=266+rnd(-22,22);} b.ph+=0.06;
+    b.el.setAttribute("cx",(b.x+Math.sin(b.ph)*3).toFixed(1));b.el.setAttribute("cy",b.y.toFixed(1));});
+  // cells: count visible ~ X, gentle swirl
+  const cvis=Math.round(xr*CELL_N); const time=performance.now()/1000;
+  cell.forEach((c,i)=>{const show=i<cvis;c.el.setAttribute("opacity",show?"0.85":"0");
+    if(show){const dx=Math.cos(time*c.sp+c.ph)*c.amp, dy=Math.sin(time*c.sp*0.8+c.ph)*c.amp*0.7;
+      c.el.setAttribute("cx",(c.bx+dx).toFixed(1));c.el.setAttribute("cy",(c.by+dy).toFixed(1));}});
+  // text
+  elTxtX.textContent="X = "+X.toFixed(2)+" g/L"; elTxtS.textContent="S = "+S.toFixed(1)+" g/L";
+  // header readouts
+  document.getElementById("dBig").textContent=p.D.toFixed(2);
+  document.getElementById("fVal").textContent=p.F.toFixed(2);
+  document.getElementById("vVal").textContent=p.V.toFixed(1);
+  document.getElementById("tauVal").textContent=p.D>0?(1/p.D).toFixed(1):"∞";
+}
+
+/* ----- feed valve dragging ----- */
+let dragging=false;
+function clientToSvgX(clientX){const pt=svg.createSVGPoint();pt.x=clientX;pt.y=0;const m=svg.getScreenCTM();if(!m)return null;const loc=pt.matrixTransform(m.inverse());return loc.x;}
+function setFFromClient(clientX){const x=clientToSvgX(clientX);if(x==null)return;const Fr=clamp((x-52)/112,0,1);p.F=+(Fr*F_MAX).toFixed(3);syncD();}
+function onDown(e){dragging=true;const cx=(e.touches?e.touches[0].clientX:e.clientX);setFFromClient(cx);e.preventDefault();}
+function onMove(e){if(!dragging)return;const cx=(e.touches?e.touches[0].clientX:e.clientX);setFFromClient(cx);e.preventDefault();}
+function onUp(){dragging=false;}
+["pointerdown","mousedown","touchstart"].forEach(ev=>{elValve.addEventListener(ev,onDown);document.getElementById("valveHit").addEventListener(ev,onDown);elFeedArrow.addEventListener(ev,onDown);});
+["pointermove","mousemove","touchmove"].forEach(ev=>window.addEventListener(ev,onMove,{passive:false}));
+["pointerup","mouseup","touchend","pointercancel"].forEach(ev=>window.addEventListener(ev,onUp));
+
+/* ===================== CANVAS PLOTS ===================== */
+const tsCanvas=document.getElementById("tsCanvas"),tsCtx=tsCanvas.getContext("2d");
+const opCanvas=document.getElementById("opCanvas"),opCtx=opCanvas.getContext("2d");
+let dpr=Math.max(1,window.devicePixelRatio||1);
+function sizeCanvas(cv,ctx,aspect){const w=cv.clientWidth||cv.parentElement.clientWidth||600;const h=Math.max(170,Math.min(320,w*aspect));
+  cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);cv.style.height=h+"px";ctx.setTransform(dpr,0,0,dpr,0,0);return {w,h};}
+window.addEventListener("resize",()=>{dpr=Math.max(1,window.devicePixelRatio||1);});
+function tx(ctx,s,x,y,col,font,align,base){ctx.fillStyle=col;ctx.font=font||"12px -apple-system,Arial";ctx.textAlign=align||"left";ctx.textBaseline=base||"alphabetic";ctx.fillText(s,x,y);}
+
+function drawTimeSeries(){
+  const {w,h}=sizeCanvas(tsCanvas,tsCtx,0.5);const ctx=tsCtx;ctx.clearRect(0,0,w,h);
+  const mL=44,mR=14,mT=12,mB=26,pw=w-mL-mR,ph=h-mT-mB;const ss=steadyState(p);
+  const xmax=Math.max(T_WIN,t),xmin=Math.max(0,t-T_WIN);let ymax=Math.max(p.S0,ss.X,0.5);for(const d of hist)if(d.X>ymax)ymax=d.X;ymax*=1.08;
+  const X2=v=>mL+((v-xmin)/(xmax-xmin))*pw,Y2=v=>mT+ph-(v/ymax)*ph;
+  ctx.strokeStyle="#eef2f4";ctx.lineWidth=1;for(let i=0;i<=4;i++){const yy=mT+ph*i/4;ctx.beginPath();ctx.moveTo(mL,yy);ctx.lineTo(mL+pw,yy);ctx.stroke();tx(ctx,(ymax*(1-i/4)).toFixed(ymax<5?1:0),mL-6,yy+3,"#8a9aa0","11px Arial","right");}
+  ctx.strokeStyle="#c9d4d8";ctx.beginPath();ctx.moveTo(mL,mT);ctx.lineTo(mL,mT+ph);ctx.lineTo(mL+pw,mT+ph);ctx.stroke();
+  for(let i=0;i<=5;i++){const xv=xmin+(xmax-xmin)*i/5;tx(ctx,xv.toFixed(0),mL+pw*i/5,mT+ph+16,"#8a9aa0","11px Arial","center");}
+  tx(ctx,"time t (h)",mL+pw,mT+ph+16,"#5d6f76","11px Arial","right");tx(ctx,"g/L",mL-30,mT+8,"#5d6f76","11px Arial","left");
+  if(!ss.washout&&ss.X>0){ctx.setLineDash([6,5]);ctx.lineWidth=1.5;
+    ctx.strokeStyle=cssVar('--xcol');ctx.beginPath();ctx.moveTo(mL,Y2(ss.X));ctx.lineTo(mL+pw,Y2(ss.X));ctx.stroke();
+    ctx.strokeStyle=cssVar('--scol');ctx.beginPath();ctx.moveTo(mL,Y2(ss.S));ctx.lineTo(mL+pw,Y2(ss.S));ctx.stroke();ctx.setLineDash([]);}
+  const ser=(key,col)=>{ctx.strokeStyle=col;ctx.lineWidth=2.4;ctx.beginPath();let st=false;for(const d of hist){if(d.t<xmin)continue;const px=X2(d.t),py=Y2(d[key]);if(!st){ctx.moveTo(px,py);st=true;}else ctx.lineTo(px,py);}ctx.stroke();};
+  const cX=cssVar('--xcol'),cS=cssVar('--scol');ser("S",cS);ser("X",cX);
+  if(hist.length){const d=hist[hist.length-1];ctx.fillStyle=cX;ctx.beginPath();ctx.arc(X2(d.t),Y2(d.X),4,0,7);ctx.fill();ctx.fillStyle=cS;ctx.beginPath();ctx.arc(X2(d.t),Y2(d.S),4,0,7);ctx.fill();}
+  if(ss.washout){ctx.fillStyle="rgba(209,73,91,.10)";ctx.fillRect(mL,mT,pw,ph);tx(ctx,"WASHOUT  ·  D + k_d ≥ μmax·S₀/(Ks+S₀)",mL+pw/2,mT+ph/2,cssVar('--crit'),"bold 13px -apple-system,Arial","center","middle");}
+}
+function drawOperating(){
+  const {w,h}=sizeCanvas(opCanvas,opCtx,0.5);const ctx=opCtx;ctx.clearRect(0,0,w,h);
+  const mL=44,mR=46,mT=14,mB=30,pw=w-mL-mR,ph=h-mT-mB;const Dc=dCrit(p),Dmax=Math.max(Dc*1.18,p.D*1.1,0.15),opt=dOpt(p);
+  const N=160,Xs=[],Ss=[],Ps=[],Ds=[];let xmaxL=Math.max(p.S0,0.5),pmax=0;
+  for(let i=0;i<=N;i++){const D=Dmax*i/N;const ss=steadyState(Object.assign({},p,{D}));Ds.push(D);Xs.push(ss.X);Ss.push(ss.S);Ps.push(ss.P);if(ss.X>xmaxL)xmaxL=ss.X;if(ss.P>pmax)pmax=ss.P;}
+  xmaxL*=1.08;pmax=Math.max(pmax*1.12,1e-6);
+  const hide=(mode==="challenge"&&challenge&&!challenge.revealed);
+  const Dx=D=>mL+(D/Dmax)*pw,Ly=v=>mT+ph-(v/xmaxL)*ph,Py=v=>mT+ph-(v/pmax)*ph;
+  ctx.strokeStyle="#eef2f4";ctx.lineWidth=1;for(let i=0;i<=4;i++){const yy=mT+ph*i/4;ctx.beginPath();ctx.moveTo(mL,yy);ctx.lineTo(mL+pw,yy);ctx.stroke();
+    tx(ctx,(xmaxL*(1-i/4)).toFixed(xmaxL<5?1:0),mL-6,yy+3,"#8a9aa0","11px Arial","right");
+    if(!hide)tx(ctx,(pmax*(1-i/4)).toFixed(pmax<2?2:1),mL+pw+6,yy+3,cssVar('--pcol'),"11px Arial","left");}
+  ctx.strokeStyle="#c9d4d8";ctx.beginPath();ctx.moveTo(mL,mT);ctx.lineTo(mL,mT+ph);ctx.lineTo(mL+pw,mT+ph);ctx.stroke();
+  for(let i=0;i<=5;i++)tx(ctx,(Dmax*i/5).toFixed(2),mL+pw*i/5,mT+ph+16,"#8a9aa0","11px Arial","center");
+  tx(ctx,"dilution rate D (h⁻¹)",mL+pw,mT+ph+28,"#5d6f76","11px Arial","right");tx(ctx,"g/L",mL-30,mT+8,"#5d6f76","11px Arial","left");
+  if(!hide)tx(ctx,"P",mL+pw+10,mT+8,cssVar('--pcol'),"bold 12px Arial","left");
+  const plot=(arr,yf,col,wd)=>{ctx.strokeStyle=col;ctx.lineWidth=wd;ctx.beginPath();let st=false;for(let i=0;i<=N;i++){const px=Dx(Ds[i]),py=yf(arr[i]);if(!st){ctx.moveTo(px,py);st=true;}else ctx.lineTo(px,py);}ctx.stroke();};
+  plot(Ss,Ly,cssVar('--scol'),2);plot(Xs,Ly,cssVar('--xcol'),2.6);if(!hide)plot(Ps,Py,cssVar('--pcol'),2.6);
+  const vline=(D,col,label,yb)=>{if(D<=0||D>Dmax)return;ctx.strokeStyle=col;ctx.lineWidth=1.6;ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(Dx(D),mT);ctx.lineTo(Dx(D),mT+ph);ctx.stroke();ctx.setLineDash([]);tx(ctx,label,Dx(D),yb,col,"bold 11px Arial","center");};
+  if(!hide)vline(opt.D,cssVar('--opt'),"D_opt",mT+11);vline(Dc,cssVar('--crit'),"D_crit",mT+24);
+  const cx=Dx(p.D);ctx.strokeStyle=cssVar('--ink');ctx.lineWidth=2;ctx.setLineDash([2,3]);ctx.beginPath();ctx.moveTo(cx,mT);ctx.lineTo(cx,mT+ph);ctx.stroke();ctx.setLineDash([]);
+  const ssN=steadyState(p);ctx.fillStyle=cssVar('--xcol');ctx.beginPath();ctx.arc(cx,Ly(ssN.X),5,0,7);ctx.fill();ctx.fillStyle=cssVar('--scol');ctx.beginPath();ctx.arc(cx,Ly(ssN.S),5,0,7);ctx.fill();
+  if(!hide){ctx.fillStyle=cssVar('--pcol');ctx.beginPath();ctx.arc(cx,Py(ssN.P),5,0,7);ctx.fill();}
+  tx(ctx,"D",cx,mT+ph+16,cssVar('--ink'),"bold 11px Arial","center");
+}
+
+/* ===================== READOUTS ===================== */
+const statsMount=document.getElementById("stats");
+let ssCache=null;function ssVal(){return ssCache||steadyState(p);}
+const statKeys=[
+  {k:"μ now",f:()=>muGrowth(S,p).toFixed(3),u:"h⁻¹"},
+  {k:"X now",f:()=>X.toFixed(2),u:"g/L"},
+  {k:"S now",f:()=>S.toFixed(2),u:"g/L"},
+  {k:"τ = 1/D",f:()=>(p.D>0?(1/p.D).toFixed(1):"∞"),u:"h"},
+  {k:"X*",f:()=>ssVal().X.toFixed(2),u:"g/L",ans:true},
+  {k:"S*",f:()=>ssVal().S.toFixed(2),u:"g/L",ans:true},
+  {k:"P = D·X*",f:()=>ssVal().P.toFixed(2),u:"g/L/h",ans:true},
+  {k:"D_crit",f:()=>dCrit(p).toFixed(3),u:"h⁻¹",ans:true}
+];
+statKeys.forEach(s=>{const d=document.createElement("div");d.className="stat";d.innerHTML="<div class='k'>"+s.k+"</div><div class='v'>—</div>";statsMount.appendChild(d);s.el=d.querySelector(".v");s.card=d;});
+function updateStats(){
+  ssCache=steadyState(p);const hide=(mode==="challenge"&&challenge&&!challenge.revealed);
+  statKeys.forEach(s=>{s.el.innerHTML=s.f()+" <small>"+s.u+"</small>";s.card.classList.toggle("hidden-ans",!!(s.ans&&hide));});
+  const sp=document.getElementById("statusPill"),ss=ssCache;
+  if(ss.washout||(X<1e-3&&t>2)){sp.textContent="Washing out";sp.className="status-pill wash";}
+  else if(Math.abs(X-ss.X)<0.02*Math.max(1,ss.X)&&Math.abs(S-ss.S)<0.02*Math.max(1,ss.S)){sp.textContent="At steady state";sp.className="status-pill steady";}
+  else{sp.textContent="Transient";sp.className="status-pill";}
+  if(mode==="challenge"&&challenge){
+    const Pnow=steadyState(p).P,ratio=challenge.Pmax>0?clamp(Pnow/challenge.Pmax,0,1):0,pct=Math.round(ratio*100);
+    document.getElementById("scoreVal").textContent=pct+"%";
+    let stars=0;if(pct>=95)stars=3;else if(pct>=85)stars=2;else if(pct>=70)stars=1;
+    document.getElementById("stars").textContent="★★★".slice(0,stars)+"☆☆☆".slice(0,3-stars);
+    const fb=document.getElementById("feedback");
+    if(steadyState(p).washout){fb.textContent="Washed out — ease the flow back";fb.style.color="var(--crit)";}
+    else if(pct>=98){fb.textContent="Optimal! 🎯";fb.style.color="var(--opt)";}
+    else if(pct>=90){fb.textContent="Very close — fine-tune";fb.style.color="var(--opt)";}
+    else if(pct>=70){fb.textContent="Getting warmer";fb.style.color="var(--amber)";}
+    else{fb.textContent="Keep exploring";fb.style.color="var(--muted)";}
+    if(challenge.revealed){fb.textContent="Best: D_opt = "+challenge.Dopt.toFixed(3)+" h⁻¹ (F = "+(challenge.Dopt*p.V).toFixed(2)+" L/h)";fb.style.color="var(--ink)";}
+  }
+}
+
+/* ===================== LOOP ===================== */
+let last=performance.now();
+function frame(now){
+  const dtReal=Math.min(0.05,(now-last)/1000);last=now;
+  if(running){const steps=Math.max(1,Math.round(BASE_STEPS*speed));for(let i=0;i<steps;i++){const r=rk4Step(X,S,p,DT);X=r[0];S=r[1];t+=DT;}hist.push({t:t,X:X,S:S});if(hist.length>6000)hist.splice(0,hist.length-6000);}
+  updateReactor(dtReal);drawTimeSeries();drawOperating();updateStats();
+  requestAnimationFrame(frame);
+}
+syncD();reset();syncControls();
+requestAnimationFrame(frame);
+// expose for headless testing
+globalThis.__frame=frame;globalThis.__setMode=setMode;globalThis.__newChallenge=newChallenge;globalThis.__els=els;globalThis.__p=p;globalThis.__setFFromClient=setFFromClient;
+</script>
+</body>
+</html>
